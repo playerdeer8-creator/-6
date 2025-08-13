@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>القارئ الشيخ - لؤي محمد محسن</title>
+<style>
+  :root{
+    --bg1: #0f172a;
+    --bg2: #0f172a;
+    --card: rgba(255,255,255,0.06);
+    --text: #fff;
+    --muted: #cbd5e1;
+    --accent: #22c55e;
+  }
+  [data-theme="light"]{
+    --bg1: linear-gradient(135deg,#6a11cb 5%,#2575fc 100%);
+    --card: rgba(0,0,0,0.45);
+    --text: #fff;
+    --muted: #e6eefc;
+  }
+  body{
+    margin:0;
+    font-family: "Segoe UI", Tahoma, Arial;
+    color:var(--text);
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: var(--bg1);
+    direction: rtl;
+  }
+  .wrap{ width:95%; max-width:900px; margin:24px; }
+  header{ display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:16px; }
+  h1{ margin:0; font-size:1.3rem }
+  .controls{ display:flex; gap:8px; align-items:center;}
+  .search{ padding:8px 12px; border-radius:8px; border: none; width:220px; }
+  .toggle{ background:var(--card); border-radius:8px; padding:6px 10px; cursor:pointer; color:var(--muted); border:1px solid rgba(255,255,255,0.06); }
+  .container{ background: linear-gradient(180deg, rgba(0,0,0,0.45), rgba(0,0,0,0.2)); border-radius:12px; padding:16px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+  .list{ display:flex; flex-direction:column; gap:10px; max-height:60vh; overflow:auto; padding:4px; }
+  .item{ background: var(--card); padding:12px; border-radius:8px; display:flex; gap:12px; align-items:center; justify-content:space-between; }
+  .item .meta{ display:flex; flex-direction:column; gap:4px; }
+  .small{ color:var(--muted); font-size:0.9rem; }
+  button.play{ background:var(--accent); color:#062e16; border:none; padding:8px 12px; border-radius:8px; cursor:pointer; font-weight:700; }
+  .player{ margin-top:14px; background:rgba(0,0,0,0.35); padding:12px; border-radius:8px; display:flex; gap:8px; align-items:center; flex-direction:column; }
+  .progress{ width:100%; display:flex; gap:8px; align-items:center; }
+  .time{ font-size:0.9rem; color:var(--muted); min-width:48px; text-align:center; }
+  input[type="range"]{ width:100%; }
+  footer{ margin-top:12px; color:var(--muted); font-size:0.85rem; text-align:center; }
+  @media (max-width:560px){
+    .controls{ flex-direction:column; align-items:flex-end; gap:6px; }
+    .search{ width:100%; }
+  }
+</style>
+</head>
+<body data-theme="light">
+  <div class="wrap">
+    <header>
+      <h1>مشغل القرآن — لؤي محمد محسن</h1>
+      <div class="controls">
+        <input id="search" class="search" placeholder="ابحث عن السورة أو رقمها..." />
+        <button id="themeBtn" class="toggle">تبديل الوضع</button>
+      </div>
+    </header>
+
+    <div class="container">
+      <div class="list" id="list"></div>
+
+      <div class="player" id="playerPanel" style="display:none;">
+        <div id="nowTitle" style="font-weight:700"></div>
+        <div class="progress">
+          <span class="time" id="cur">00:00</span>
+          <input id="seek" type="range" min="0" max="100" value="0">
+          <span class="time" id="dur">00:00</span>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:8px;">
+          <button id="btnPrev" class="toggle">السابق</button>
+          <button id="btnPlay" class="play">تشغيل</button>
+          <button id="btnNext" class="toggle">التالي</button>
+          <button id="btnSave" class="toggle">حفظ موضع</button>
+        </div>
+      </div>
+
+      <footer>استبدل الروابط في المتغير <code>urls</code> بالملفات الصوتية.</footer>
+    </div>
+  </div>
+
+<script>
+/* أسماء السور */
+const names = [
+  "الفاتحة","البقرة","آل عمران","النساء","المائدة","الأنعام","الأعراف","الأنفال","التوبة",
+  "يونس","هود","يوسف","الرعد","إبراهيم","الحجر","النحل","الإسراء","الكهف","مريم","طه",
+  "الأنبياء","الحج","المؤمنون","النور","الفرقان","الشعراء","النمل","القصص","العنكبوت","الروم",
+  "لقمان","السجدة","الأحزاب","سبأ","فاطر","يس","الصافات","ص","الزمر","غافر",
+  "فصلت","الشورى","الزخرف","الدخان","الجاثية","الأحقاف","محمد","الفتح","الحجرات","ق",
+  "الذاريات","الطور","النجم","القمر","الرحمن","الواقعة","الحديد","المجادلة","الحشر","الممتحنة",
+  "الصف","الجمعة","المنافقون","التغابن","الطلاق","التحريم","الملك","القلم","الحاقة","المعارج",
+  "نوح","الجن","المزمل","المدثر","القيامة","الإنسان","المرسلات","النبأ","النازعات","عبس",
+  "التكوير","الانفطار","المطففين","الانشقاق","البروج","الطارق","الأعلى","الغاشية","الفجر","البلد",
+  "الشمس","الليل","الضحى","الشرح","التين","العلق","القدر","البينة","الزلزلة","العاديات",
+  "القارعة","التكاثر","العصر","الهمزة","الفيل","قريش","الماعون","الكوثر","الكافرون","النصر",
+  "المسد","الإخلاص","الفلق","الناس"
+];
+
+/* ضع روابط أو مسارات الصوت */
+const urls = [
+  "audio/001.mp3", // الفاتحة
+  "audio/002.mp3", // البقرة
+  "audio/003.mp3", // آل عمران
+  // أكمل باقي السور هنا بنفس الترتيب
+];
+
+let audio = new Audio();
+audio.crossOrigin = "anonymous"; 
+let currentIndex = null;
+let isPlaying = false;
+let updatingSeek = false;
+
+const listEl = document.getElementById('list');
+const playerPanel = document.getElementById('playerPanel');
+const nowTitle = document.getElementById('nowTitle');
+const btnPlay = document.getElementById('btnPlay');
+const btnNext = document.getElementById('btnNext');
+const btnPrev = document.getElementById('btnPrev');
+const btnSave = document.getElementById('btnSave');
+const seek = document.getElementById('seek');
+const cur = document.getElementById('cur');
+const dur = document.getElementById('dur');
+const search = document.getElementById('search');
+const themeBtn = document.getElementById('themeBtn');
+
+/* بناء القائمة */
+function buildList(filter='') {
+  listEl.innerHTML = '';
+  for (let i=0;i<names.length;i++){
+    const name = names[i];
+    if (filter && !name.includes(filter) && (i+1).toString().indexOf(filter)===-1) continue;
+    const url = urls[i] || '';
+    const item = document.createElement('div');
+    item.className = 'item';
+    const meta = document.createElement('div');
+    meta.className='meta';
+    const p = document.createElement('p');
+    p.textContent = `${i+1} — ${name}`;
+    meta.appendChild(p);
+    const controls = document.createElement('div');
+    const playBtn = document.createElement('button');
+    playBtn.className='play';
+    playBtn.textContent = 'تشغيل';
+    if (!url) playBtn.disabled = true;
+    playBtn.onclick = ()=> playIndex(i);
+    controls.appendChild(playBtn);
+    item.appendChild(meta); 
+    item.appendChild(controls);
+    listEl.appendChild(item);
+  }
+}
+
+function playIndex(i){
+  if (!urls[i]) { alert('لا يوجد ملف صوتي لهذه السورة'); return; }
+  if (currentIndex === i && isPlaying) {
+    audio.pause();
+    return;
+  }
+  audio.src = urls[i];
+  audio.load();
+  audio.play().catch(e=> console.error('play error', e));
+  currentIndex = i;
+  isPlaying = true;
+  updateUI();
+}
+
+function updateUI(){
+  if (currentIndex === null) {
+    playerPanel.style.display = 'none';
+    return;
+  }
+  playerPanel.style.display = 'block';
+  nowTitle.textContent = `${currentIndex+1} — ${names[currentIndex]}`;
+  btnPlay.textContent = isPlaying ? 'إيقاف' : 'تشغيل';
+}
+
+btnPlay.onclick = ()=>{ if (isPlaying) audio.pause(); else audio.play(); };
+btnNext.onclick = ()=> { if (currentIndex!==null) playIndex(Math.min(names.length-1, currentIndex+1)); };
+btnPrev.onclick = ()=> { if (currentIndex!==null) playIndex(Math.max(0, currentIndex-1)); };
+btnSave.onclick = ()=> { if (currentIndex!==null) localStorage.setItem('quran_bookmark', JSON.stringify({ index: currentIndex, pos: Math.floor(audio.currentTime*1000) })); };
+
+audio.addEventListener('timeupdate', ()=>{ if (!updatingSeek){ seek.value = (audio.currentTime / (audio.duration||1))*100; cur.textContent = formatTime(audio.currentTime); dur.textContent = formatTime(audio.duration); }});
+seek.addEventListener('input', ()=>{ updatingSeek = true; });
+seek.addEventListener('change', ()=>{ audio.currentTime = audio.duration * (seek.value/100); updatingSeek = false; });
+audio.addEventListener('play', ()=> { isPlaying = true; updateUI(); });
+audio.addEventListener('pause', ()=> { isPlaying = false; updateUI(); });
+audio.addEventListener('ended', ()=> { isPlaying = false; updateUI(); });
+
+function formatTime(sec){ if (!isFinite(sec)) return '00:00'; sec = Math.floor(sec); return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'); }
+search.addEventListener('input', (e)=> buildList(e.target.value.trim()));
+themeBtn.onclick = ()=>{ document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme')==='light' ? 'dark' : 'light'); };
+
+buildList();
+</script>
+</body>
+</html>
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>القارئ الشيخ - لؤي محمد محسن</title>
+<style>
+  :root{
+    --bg1: #0f172a;
+    --bg2: #0f172a;
+    --card: rgba(255,255,255,0.06);
+    --text: #fff;
+    --muted: #cbd5e1;
+    --accent: #22c55e;
+  }
+  [data-theme="light"]{
+    --bg1: linear-gradient(135deg,#6a11cb 5%,#2575fc 100%);
+    --card: rgba(0,0,0,0.45);
+    --text: #fff;
+    --muted: #e6eefc;
+  }
+  body{
+    margin:0;
+    font-family: "Segoe UI", Tahoma, Arial;
+    color:var(--text);
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: var(--bg1);
+    direction: rtl;
+  }
+  .wrap{ width:95%; max-width:900px; margin:24px; }
+  header{ display:flex; gap:12px; align-items:center; justify-content:space-between; margin-bottom:16px; }
+  h1{ margin:0; font-size:1.3rem }
+  .controls{ display:flex; gap:8px; align-items:center;}
+  .search{ padding:8px 12px; border-radius:8px; border: none; width:220px; }
+  .toggle{ background:var(--card); border-radius:8px; padding:6px 10px; cursor:pointer; color:var(--muted); border:1px solid rgba(255,255,255,0.06); }
+  .container{ background: linear-gradient(180deg, rgba(0,0,0,0.45), rgba(0,0,0,0.2)); border-radius:12px; padding:16px; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+  .list{ display:flex; flex-direction:column; gap:10px; max-height:60vh; overflow:auto; padding:4px; }
+  .item{ background: var(--card); padding:12px; border-radius:8px; display:flex; gap:12px; align-items:center; justify-content:space-between; }
+  .item .meta{ display:flex; flex-direction:column; gap:4px; }
+  .small{ color:var(--muted); font-size:0.9rem; }
+  button.play{ background:var(--accent); color:#062e16; border:none; padding:8px 12px; border-radius:8px; cursor:pointer; font-weight:700; }
+  .player{ margin-top:14px; background:rgba(0,0,0,0.35); padding:12px; border-radius:8px; display:flex; gap:8px; align-items:center; flex-direction:column; }
+  .progress{ width:100%; display:flex; gap:8px; align-items:center; }
+  .time{ font-size:0.9rem; color:var(--muted); min-width:48px; text-align:center; }
+  input[type="range"]{ width:100%; }
+  footer{ margin-top:12px; color:var(--muted); font-size:0.85rem; text-align:center; }
+  @media (max-width:560px){
+    .controls{ flex-direction:column; align-items:flex-end; gap:6px; }
+    .search{ width:100%; }
+  }
+</style>
+</head>
+<body data-theme="light">
+  <div class="wrap">
+    <header>
+      <h1>مشغل القرآن — لؤي محمد محسن</h1>
+      <div class="controls">
+        <input id="search" class="search" placeholder="ابحث عن السورة أو رقمها..." />
+        <button id="themeBtn" class="toggle">تبديل الوضع</button>
+      </div>
+    </header>
+
+    <div class="container">
+      <div class="list" id="list"></div>
+
+      <div class="player" id="playerPanel" style="display:none;">
+        <div id="nowTitle" style="font-weight:700"></div>
+        <div class="progress">
+          <span class="time" id="cur">00:00</span>
+          <input id="seek" type="range" min="0" max="100" value="0">
+          <span class="time" id="dur">00:00</span>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:8px;">
+          <button id="btnPrev" class="toggle">السابق</button>
+          <button id="btnPlay" class="play">تشغيل</button>
+          <button id="btnNext" class="toggle">التالي</button>
+          <button id="btnSave" class="toggle">حفظ موضع</button>
+        </div>
+      </div>
+
+      <footer>استبدل الروابط في المتغير <code>urls</code> بالملفات الصوتية.</footer>
+    </div>
+  </div>
+
+<script>
+/* أسماء السور */
+const names = [
+  "الفاتحة","البقرة","آل عمران","النساء","المائدة","الأنعام","الأعراف","الأنفال","التوبة",
+  "يونس","هود","يوسف","الرعد","إبراهيم","الحجر","النحل","الإسراء","الكهف","مريم","طه",
+  "الأنبياء","الحج","المؤمنون","النور","الفرقان","الشعراء","النمل","القصص","العنكبوت","الروم",
+  "لقمان","السجدة","الأحزاب","سبأ","فاطر","يس","الصافات","ص","الزمر","غافر",
+  "فصلت","الشورى","الزخرف","الدخان","الجاثية","الأحقاف","محمد","الفتح","الحجرات","ق",
+  "الذاريات","الطور","النجم","القمر","الرحمن","الواقعة","الحديد","المجادلة","الحشر","الممتحنة",
+  "الصف","الجمعة","المنافقون","التغابن","الطلاق","التحريم","الملك","القلم","الحاقة","المعارج",
+  "نوح","الجن","المزمل","المدثر","القيامة","الإنسان","المرسلات","النبأ","النازعات","عبس",
+  "التكوير","الانفطار","المطففين","الانشقاق","البروج","الطارق","الأعلى","الغاشية","الفجر","البلد",
+  "الشمس","الليل","الضحى","الشرح","التين","العلق","القدر","البينة","الزلزلة","العاديات",
+  "القارعة","التكاثر","العصر","الهمزة","الفيل","قريش","الماعون","الكوثر","الكافرون","النصر",
+  "المسد","الإخلاص","الفلق","الناس"
+];
+
+/* ضع روابط أو مسارات الصوت */
+const urls = [
+  "audio/001.mp3", // الفاتحة
+  "audio/002.mp3", // البقرة
+  "audio/003.mp3", // آل عمران
+  // أكمل باقي السور هنا بنفس الترتيب
+];
+
+let audio = new Audio();
+audio.crossOrigin = "anonymous"; 
+let currentIndex = null;
+let isPlaying = false;
+let updatingSeek = false;
+
+const listEl = document.getElementById('list');
+const playerPanel = document.getElementById('playerPanel');
+const nowTitle = document.getElementById('nowTitle');
+const btnPlay = document.getElementById('btnPlay');
+const btnNext = document.getElementById('btnNext');
+const btnPrev = document.getElementById('btnPrev');
+const btnSave = document.getElementById('btnSave');
+const seek = document.getElementById('seek');
+const cur = document.getElementById('cur');
+const dur = document.getElementById('dur');
+const search = document.getElementById('search');
+const themeBtn = document.getElementById('themeBtn');
+
+/* بناء القائمة */
+function buildList(filter='') {
+  listEl.innerHTML = '';
+  for (let i=0;i<names.length;i++){
+    const name = names[i];
+    if (filter && !name.includes(filter) && (i+1).toString().indexOf(filter)===-1) continue;
+    const url = urls[i] || '';
+    const item = document.createElement('div');
+    item.className = 'item';
+    const meta = document.createElement('div');
+    meta.className='meta';
+    const p = document.createElement('p');
+    p.textContent = `${i+1} — ${name}`;
+    meta.appendChild(p);
+    const controls = document.createElement('div');
+    const playBtn = document.createElement('button');
+    playBtn.className='play';
+    playBtn.textContent = 'تشغيل';
+    if (!url) playBtn.disabled = true;
+    playBtn.onclick = ()=> playIndex(i);
+    controls.appendChild(playBtn);
+    item.appendChild(meta); 
+    item.appendChild(controls);
+    listEl.appendChild(item);
+  }
+}
+
+function playIndex(i){
+  if (!urls[i]) { alert('لا يوجد ملف صوتي لهذه السورة'); return; }
+  if (currentIndex === i && isPlaying) {
+    audio.pause();
+    return;
+  }
+  audio.src = urls[i];
+  audio.load();
+  audio.play().catch(e=> console.error('play error', e));
+  currentIndex = i;
+  isPlaying = true;
+  updateUI();
+}
+
+function updateUI(){
+  if (currentIndex === null) {
+    playerPanel.style.display = 'none';
+    return;
+  }
+  playerPanel.style.display = 'block';
+  nowTitle.textContent = `${currentIndex+1} — ${names[currentIndex]}`;
+  btnPlay.textContent = isPlaying ? 'إيقاف' : 'تشغيل';
+}
+
+btnPlay.onclick = ()=>{ if (isPlaying) audio.pause(); else audio.play(); };
+btnNext.onclick = ()=> { if (currentIndex!==null) playIndex(Math.min(names.length-1, currentIndex+1)); };
+btnPrev.onclick = ()=> { if (currentIndex!==null) playIndex(Math.max(0, currentIndex-1)); };
+btnSave.onclick = ()=> { if (currentIndex!==null) localStorage.setItem('quran_bookmark', JSON.stringify({ index: currentIndex, pos: Math.floor(audio.currentTime*1000) })); };
+
+audio.addEventListener('timeupdate', ()=>{ if (!updatingSeek){ seek.value = (audio.currentTime / (audio.duration||1))*100; cur.textContent = formatTime(audio.currentTime); dur.textContent = formatTime(audio.duration); }});
+seek.addEventListener('input', ()=>{ updatingSeek = true; });
+seek.addEventListener('change', ()=>{ audio.currentTime = audio.duration * (seek.value/100); updatingSeek = false; });
+audio.addEventListener('play', ()=> { isPlaying = true; updateUI(); });
+audio.addEventListener('pause', ()=> { isPlaying = false; updateUI(); });
+audio.addEventListener('ended', ()=> { isPlaying = false; updateUI(); });
+
+function formatTime(sec){ if (!isFinite(sec)) return '00:00'; sec = Math.floor(sec); return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'); }
+search.addEventListener('input', (e)=> buildList(e.target.value.trim()));
+themeBtn.onclick = ()=>{ document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme')==='light' ? 'dark' : 'light'); };
+
+buildList();
+</script>
+</body>
+</html>
